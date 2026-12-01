@@ -146,13 +146,15 @@ scrim click, and restores body scroll on unmount.
 ### 4.7 Checkout
 
 A single form in **two columns at `lg`**: left (`minmax(0,1fr)`) holds `Back to scents`,
-the page title, the validated fields (Full name, Phone number, Gmail/Email address, Delivery
-address, Shipping region) and an editable order list with steppers, line totals and Remove.
-Right column (360px) is a white, hairline-bordered **sticky summary** (`lg:sticky lg:top-6`)
-showing units, subtotal (items), postage with its region label, `Total (MYR)` as the grand
-total in 24px serif, the payment panel and the `Confirm order` button. On mobile the summary
-stacks below the form. Postage is RM7 for West Malaysia (Semenanjung) and RM10 for East
-Malaysia (Sabah & Sarawak).
+the page title, the validated fields (Full name, Phone number, Gmail/Email address) and a clearly
+visible two-option segmented **Delivery / Self-pickup** radio control (44px targets, default
+`Delivery`). Delivery reveals the required Delivery address and Shipping region fields;
+Self-pickup hides both entirely, skips their validation and shows `Collect from seller — no
+postage`. An editable order list with steppers, line totals and Remove follows. Right column
+(360px) is a white, hairline-bordered **sticky summary** (`lg:sticky lg:top-6`) showing units,
+subtotal (items), fulfillment, postage (`RM7` West / `RM10` East / `RM0` pickup), `Total (MYR)`
+as the grand total in 24px serif, the payment panel and the `Confirm order` button. On mobile the
+summary stacks below the form.
 
 ### 4.8 Payment panel
 
@@ -166,13 +168,14 @@ button. If the image fails to load, an inline owner setup message replaces it.
 
 Centred, narrow (`max-w-2xl`) and quiet: `Your order` eyebrow, `Keep this reference.`
 headline, one sentence about the downloadable receipt, then a white hairline panel with
-reference, Malaysia-local date/time, name, email, phone, delivery address, items subtotal,
-postage, grand total, the uppercase WhatsApp follow-up notice, `Thank you for your order.`,
-`Download receipt` and `Continue shopping`. There is deliberately **no status wording**: seller
-verification never appears here or on the receipt. The PNG receipt carries the SURYA mark,
-reference, customer details and address, item table, subtotal, postage, grand total, payment
-method, a QR thumbnail, the same uppercase WhatsApp notice and the closing line
-`Thank you for your order.`
+reference, Malaysia-local date/time, name, email, phone, a fulfillment line (`Self-pickup` or the
+delivery region label), the delivery address or `Collect from seller — no postage`, items
+subtotal, postage (`RM0` for pickup), grand total, the uppercase WhatsApp follow-up notice,
+`Thank you for your order.`, `Download receipt` and `Continue shopping`. There is deliberately
+**no status wording**: seller verification never appears here or on the receipt. The PNG receipt
+carries the SURYA mark, reference, customer details, fulfillment line, collection/delivery
+address, item table, subtotal, postage, grand total, payment method, a QR thumbnail, the same
+uppercase WhatsApp notice and the closing line `Thank you for your order.`
 
 ### 4.10 Footer
 

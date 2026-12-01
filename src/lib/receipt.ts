@@ -1,4 +1,5 @@
 import { UNIT_PRICE_MYR } from '../data/products';
+import { PICKUP_HINT, PICKUP_LABEL } from './shipping';
 import type { Order } from '../types';
 
 const SCALE = 2;
@@ -119,7 +120,9 @@ export async function renderReceiptCanvas(order: Order): Promise<HTMLCanvasEleme
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, PAGE_WIDTH, pageHeight);
 
+  const isPickup = order.fulfillment === 'pickup';
   const shippingLabel = order.shippingLabel ?? 'Legacy (no postage)';
+  const fulfillmentLabel = isPickup ? PICKUP_LABEL : shippingLabel;
   const shippingCost = order.shippingCost ?? 0;
   const itemsSubtotal = order.itemsSubtotal ?? UNIT_PRICE_MYR * order.totalUnits;
 
@@ -168,17 +171,27 @@ export async function renderReceiptCanvas(order: Order): Promise<HTMLCanvasEleme
   ctx.font = '13px -apple-system, "Segoe UI", sans-serif';
   ctx.fillText('Touch \'n Go eWallet', PAGE_WIDTH - 56, y + 24);
   ctx.fillText('(DuitNow QR)', PAGE_WIDTH - 56, y + 44);
+  ctx.fillStyle = MUTED;
+  ctx.font = '11px -apple-system, "Segoe UI", sans-serif';
+  ctx.fillText('FULFILLMENT', PAGE_WIDTH - 56, y + 70);
+  ctx.fillStyle = INK;
+  ctx.font = '13px -apple-system, "Segoe UI", sans-serif';
+  ctx.fillText(fulfillmentLabel, PAGE_WIDTH - 56, y + 92);
   ctx.textAlign = 'left';
 
   ctx.fillStyle = MUTED;
   ctx.font = '11px -apple-system, "Segoe UI", sans-serif';
-  ctx.fillText('DELIVERY ADDRESS', 56, y + 94);
+  ctx.fillText(isPickup ? 'COLLECTION' : 'DELIVERY ADDRESS', 56, y + 94);
   ctx.fillStyle = INK;
   ctx.font = '13px -apple-system, "Segoe UI", sans-serif';
-  const addressLines = wrapText(ctx, order.address, 560, 3);
-  addressLines.forEach((line, index) => {
-    ctx.fillText(line, 56, y + 114 + index * 18);
-  });
+  if (isPickup) {
+    ctx.fillText(PICKUP_HINT, 56, y + 114);
+  } else {
+    const addressLines = wrapText(ctx, order.address, 560, 3);
+    addressLines.forEach((line, index) => {
+      ctx.fillText(line, 56, y + 114 + index * 18);
+    });
+  }
 
   y = tableTop - 42;
   ctx.strokeStyle = HAIRLINE;

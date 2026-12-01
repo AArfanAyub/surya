@@ -32,6 +32,7 @@ var SHIPPING = {
   east: { label: 'East Malaysia (Sabah & Sarawak)', cost: 10 }
 };
 var LEGACY_SHIPPING_LABEL = 'Legacy (no postage)';
+var PICKUP_LABEL = 'Self-pickup';
 
 var REF_RE = /^SURYA-(\d{8})-([A-Z0-9]{5})$/;
 var PHONE_RE = /^(?:\+60|0)1\d[\s-]?\d{3}[\s-]?\d{4}$/;
@@ -121,15 +122,30 @@ function doPost(e) {
     return rejectOrder();
   }
 
-  // Postage is server-owned. New payloads must carry a valid region and a
-  // delivery address; old queued payloads with no `shippingRegion` are still
-  // accepted with zero postage so no in-flight order is lost on deployment.
-  var isLegacyShipping = !Object.prototype.hasOwnProperty.call(order, 'shippingRegion');
-  var shippingRegion = '';
+  // Fulfillment and postage are server-owned. A missing `fulfillment` defaults
+  // to 'delivery' so payloads queued by the previous build stay valid; any
+  // other explicit value is rejected. Pickup ignores client address/region
+  // entirely and always has zero postage.
+  var hasFulfillment = Object.prototype.hasOwnProperty.call(order, 'fulfillment');
+  var fulfillment = hasFulfillment ? order.fulfillment : 'delivery';
+  if (fulfillment !== 'delivery' && fulfillment !== 'pickup') {
+    return rejectOrder();
+  }
+
+  var hasShippingRegion = Object.prototype.hasOwnProperty.call(order, 'shippingRegion');
+  var isLegacyOrder = !hasFulfillment && !hasShippingRegion;
   var shippingLabel = LEGACY_SHIPPING_LABEL;
   var shippingCost = 0;
   var address = '';
-  if (!isLegacyShipping) {
+  if (fulfillment === 'pickup') {
+    address = '';
+    shippingLabel = PICKUP_LABEL;
+    shippingCost = 0;
+  } else if (isLegacyOrder) {
+    // Oldest queued payloads have neither field: keep their zero postage.
+    address = '';
+    shippingLabel = LEGACY_SHIPPING_LABEL;
+  } else {
     var requestedRegion = order.shippingRegion;
     if (requestedRegion !== 'west' && requestedRegion !== 'east') {
       return rejectOrder();
@@ -138,7 +154,6 @@ function doPost(e) {
     if (address === null) {
       return rejectOrder();
     }
-    shippingRegion = requestedRegion;
     shippingLabel = SHIPPING[requestedRegion].label;
     shippingCost = SHIPPING[requestedRegion].cost;
   }

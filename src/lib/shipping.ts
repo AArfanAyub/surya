@@ -1,5 +1,11 @@
 import type { ShippingRegion } from '../types';
 
+/** Label used by the UI, receipts and payload when the buyer collects in person. */
+export const PICKUP_LABEL = 'Self-pickup';
+
+/** Short hint shown when pickup is selected. */
+export const PICKUP_HINT = 'Collect from seller — no postage';
+
 /** A single postage option: human-facing label and price in MYR. */
 export interface ShippingOption {
   readonly label: string;

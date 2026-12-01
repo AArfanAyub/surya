@@ -34,6 +34,9 @@ https://docs.google.com/spreadsheets/d/1vbiOXVqEWDoHjayWhVAuo50N5Aq08iSzvytdTY_z
 6. Paste it into `.env` as `VITE_SHEETS_WEBAPP_URL=https://script.google.com/macros/s/.../exec`
    for local development, and into the Cloudflare Pages environment variable of the same name.
 7. Rebuild/redeploy so Vite inlines the URL at build time.
+8. Whenever `Code.gs` changes (including the delivery/self-pickup update), create a **new Web App
+   deployment/version** — the existing `/exec` URL keeps serving the old script until redeployed.
+   Pasting new code without redeploying leaves the site and sheet out of sync.
 
 For validation, deduplication, rate limiting and manual sheet-protection steps, see
 [SECURITY.md](./SECURITY.md).
@@ -41,8 +44,10 @@ For validation, deduplication, rate limiting and manual sheet-protection steps, 
 `Code.gs` writes exactly these thirteen columns in order:
 `Timestamp | Reference | Name | Phone | Email | Address | Shipping Region | Shipping Cost (MYR) | Items | Total Units | Total (MYR) | Payment Method | Status`.
 `Total (MYR)` is the grand total (items + postage); the item-only amount is shown on the receipt.
-The status written is `Pending verification`, for the seller only. It is never printed on the
-customer receipt or success screen.
+Delivery rows carry the region label and RM7/RM10; self-pickup rows carry `Self-pickup` and `0` in
+those same two columns — the thirteen-column schema is unchanged. The status written is
+`Pending verification`, for the seller only. It is never printed on the customer receipt or
+success screen.
 
 The browser posts JSON with `Content-Type: text/plain;charset=utf-8` (a simple request, so no
 CORS preflight), retries twice, and queues orders in `localStorage` if all attempts fail. Queued
@@ -84,10 +89,12 @@ Vite inlines `VITE_*` values at build time. `wrangler.toml` sets `pages_build_ou
 
 - Ivory `#FAF8F4`, ink `#1C1A17`, single accent `#B45B3E`, hairline `#E5DFD6`; serif display and
   system sans; monoline SVG marks only, no stock photography or emoji.
-- All item prices come from one constant in `src/data/products.ts` (RM14.00). Postage is set in
-  `src/lib/shipping.ts` and mirrored server-side in `Code.gs`: RM7 for West Malaysia
-  (Semenanjung), RM10 for East Malaysia (Sabah & Sarawak). Checkout requires a delivery address
-  and a region; the summary and receipt show items subtotal, postage and the grand total.
+- All item prices come from one constant in `src/data/products.ts` (RM14.00). Checkout offers a
+  **Delivery / Self-pickup** choice. Delivery requires a delivery address and a region, with
+  postage set in `src/lib/shipping.ts` and mirrored server-side in `Code.gs`: RM7 for West
+  Malaysia (Semenanjung), RM10 for East Malaysia (Sabah & Sarawak). Self-pickup needs no address
+  or region and costs RM0. The summary and receipt show fulfillment, items subtotal, postage and
+  the grand total (equal to the subtotal for pickup).
 - Cart persists in `localStorage`; quantity steppers are keyboard-operable and bounded 1–99.
 - References are `SURYA-YYYYMMDD-XXXXX` using `crypto.getRandomValues` (5 chars from 36, over 60
   million combinations per day); the date stamp uses Malaysia time (UTC+8).

@@ -10,6 +10,8 @@ seller. Nothing in this design adds a paid service, a login step, or a secret to
   server-side allow-list in `Code.gs`.
 - Postage is RM7 for West Malaysia (Semenanjung) and RM10 for East Malaysia
   (Sabah & Sarawak); the server mirrors these as its own allow-list.
+- Self-pickup is an explicit alternative to delivery: no address, no region and zero postage.
+  The thirteen-column sheet schema does not change; pickup rows carry `Self-pickup` and `0`.
 - The storefront's `items` format is exactly `"<name> x<qty>; <name> x<qty>"` (produced in
   `src/App.tsx`), so it can be parsed strictly for legacy queued orders.
 - The owner will paste the new `Code.gs` into the Apps Script editor and redeploy manually;
@@ -27,7 +29,7 @@ seller. Nothing in this design adds a paid service, a login step, or a secret to
 | T2 | Anyone with the sheet link manually edits or deletes rows | Loss/alteration of the sales record | Owner-only sharing + sheet protection on `Orders` and `Audit` (manual steps in §3) | Protection stops *other editors*; it does not stop the owner's own account if compromised, and it does not stop writes made *through* the script (that is T1). |
 | T3 | Formula injection: a name/email/phone beginning with `= + - @` | Sheet formula executes on open/export; data exfiltration or cell corruption | `safeCell()` prefixes a `'` to any value with a dangerous leading char and strips control characters. `Items` is regenerated from the allow-list, so attacker text never reaches that column at all | CSV export of a sanitised cell may show the leading apostrophe; harmless. |
 | T4 | Replay of the same reference | Duplicate rows / double counting | Hidden `Audit` sheet is the durable ledger; duplicate reference is detected under `LockService` and returns an idempotent ack with **no new row** | Only exact replays are blocked; an attacker can mint unlimited fresh references. |
-| T5 | Client inflates `totalMYR`/`totalUnits`, invents products or sets its own postage | Fake totals, bogus items in the ledger | Server **ignores** client `totalMYR`, `itemsSubtotal`, `totalUnits`, `shippingCost`, `shippingLabel`, `status`, `timestamp` and per-line prices; recomputes `14 × units + server-owned postage` from validated catalog entries and a region allow-list | None for the ledger. Payment verification was and remains manual. |
+| T5 | Client inflates `totalMYR`/`totalUnits`, invents products, sets its own postage, or claims pickup to dodge delivery fees | Fake totals, bogus items in the ledger | Server **ignores** client `totalMYR`, `itemsSubtotal`, `totalUnits`, `shippingCost`, `shippingLabel`, `status`, `timestamp` and per-line prices. `fulfillment` is allow-listed (`delivery`/`pickup`); pickup discards client address/region and writes cost 0, delivery recomputes `14 × units + RM7/RM10` from validated catalog entries and a region allow-list | None for the ledger. A pickup order is genuinely collected by the buyer; payment verification remains manual. |
 | T6 | Flood of requests (DoS / quota exhaustion) | Legitimate orders delayed; Apps Script quotas consumed | Body-size cap, cheap validation before any sheet access, global fixed-window counter in `CacheService` (30 accepted orders/hour), all under lock | Global, not per-client: a flood can still block real customers. Apps Script does not expose a reliable client IP. |
 | T7 | Developer adds an "API secret" or signed token to the React bundle | False sense of security; secret is public | **No frontend secret exists by design** — see §4 | Anyone who loads the site can read and replay any value shipped in the bundle. |
 | T8 | Client backdates `timestamp` or sets `Status = Paid` | Misleading ledger | Server writes `new Date().toISOString()` and the fixed status `Pending verification`; client values are discarded | None. |
@@ -55,6 +57,7 @@ var SHIPPING = {
   east: { label: 'East Malaysia (Sabah & Sarawak)', cost: 10 }
 };
 var LEGACY_SHIPPING_LABEL = 'Legacy (no postage)';
+var PICKUP_LABEL = 'Self-pickup';
 
 var REF_RE   = /^SURYA-(\d{8})-([A-Z0-9]{5})$/;
 var PHONE_RE = /^(?:\+60|0)1\d[\s-]?\d{3}[\s-]?\d{4}$/;
@@ -81,22 +84,28 @@ Email | Address | Shipping Region | Shipping Cost (MYR) | Items | Total Units |
 Total (MYR) | Payment Method | Status — and `doGet()` returns exactly
 `{"ok":true,"service":"SURYA order log","columns":13}`.
 
-**Server-owned shipping.** The browser sends only a `shippingRegion` code and a delivery address;
-the script looks up RM7 / RM10 and the display label in its own `SHIPPING` table. Any client
-`shippingCost` or `shippingLabel` is ignored for pricing, and the grand total is recomputed as
-`14 × units + postage`. If `shippingRegion` is absent the payload is an order queued by the
-previous build: it is accepted with `shippingCost = 0`, label `Legacy (no postage)`, no address
-requirement and no postage added to its total. New payloads with a missing/invalid region or
-address are rejected with the generic error.
+**Server-owned fulfillment and shipping.** The browser sends a `fulfillment` code plus, for
+delivery only, a `shippingRegion` and delivery address. The script allow-lists `fulfillment`,
+looks up RM7 / RM10 and the display label in its own `SHIPPING` table, and ignores any client
+`shippingCost` or `shippingLabel` in **both** modes. Pickup discards client address/region and
+forces `address = ''`, `shippingRegion = 'pickup'`, `shippingLabel = 'Self-pickup'`,
+`shippingCost = 0`; delivery validates the region and address strictly. The grand total is
+always `14 × units + serverShippingCost`. A missing `fulfillment` defaults to `delivery` so
+pre-pickup payloads stay valid; any other explicit value is rejected generically. The oldest
+queued orders with neither `fulfillment` nor `shippingRegion` keep their legacy zero postage and
+`Legacy (no postage)` label; an explicit `delivery` with no region is rejected (no free postage).
 
 ### 2.2 Payload contract
 
-Accepted request body is the existing `SheetOrderPayload` plus **one additive optional field**:
+Accepted request body is the `SheetOrderPayload` with `fulfillment: 'delivery' | 'pickup'`;
+older queued payloads may omit it and are treated as delivery. A pickup payload simply omits
+address and region (the server discards them even if present):
 
 ```json
 {
   "timestamp": "…", "reference": "SURYA-20261201-A1B2C", "name": "…",
-  "phone": "…", "email": "…", "address": "12 Jalan Mawar, 50000 Kuala Lumpur",
+  "phone": "…", "email": "…", "fulfillment": "delivery",
+  "address": "12 Jalan Mawar, 50000 Kuala Lumpur",
   "shippingRegion": "west", "shippingLabel": "…", "shippingCost": 7,
   "items": "Kasturi Raudah x2; …",
   "totalUnits": 2, "totalMYR": 35, "paymentMethod": "…", "status": "…",
@@ -112,7 +121,8 @@ Accepted request body is the existing `SheetOrderPayload` plus **one additive op
 - `lines` present but malformed → reject (do **not** silently fall back).
 - The client's `name`, `unitPrice`, `lineTotal`, `totalUnits`, `itemsSubtotal`, `totalMYR`,
   `shippingCost`, `shippingLabel`, `status` and `timestamp` inside `lines`/top level are never
-  trusted for pricing; only `shippingRegion` selects the server's postage entry.
+  trusted for pricing; `fulfillment` selects the mode and only a valid `shippingRegion` selects
+  the server's delivery postage entry. Client address/region are ignored entirely on pickup.
 
 ### 2.3 Validation pipeline (order matters — cheap checks first)
 
@@ -124,9 +134,12 @@ Accepted request body is the existing `SheetOrderPayload` plus **one additive op
 4. `phone`: string, trimmed, length ≤16, `PHONE_RE`, no control characters (`\s` in the regex
    would otherwise allow tabs/newlines).
 5. `email`: string, trimmed, length ≤120, `EMAIL_RE`, no control characters.
-6. `shippingRegion`: when present, exactly `west` or `east`; the accompanying `address` must be
-   a string of 10–300 trimmed characters with no control characters. When the field is absent,
-   treat the payload as legacy (zero postage, no address requirement).
+6. `fulfillment`: only `delivery` or `pickup`; missing defaults to `delivery` (legacy queued
+   payloads), any other explicit value is rejected. For `pickup`, set address `''`, region
+   `'pickup'`, label `Self-pickup`, cost 0 — no address validation, client values discarded.
+   For `delivery`, `shippingRegion` must be exactly `west` or `east` and `address` must be a
+   string of 10–300 trimmed characters with no control characters. Payloads with neither
+   field are the oldest legacy orders: zero postage, `Legacy (no postage)`, no address check.
 7. `paymentMethod`: must equal `PAYMENT_METHOD` exactly (if absent on a legacy payload, accept
    and substitute the constant).
 8. Resolve items via §2.2; enforce 1–7 lines, no duplicate slugs, qty integer 1–99.
@@ -164,7 +177,8 @@ All three happen **inside** `LockService.getScriptLock().waitLock(15000)` with `
    visitors — the only option without client identity.
 3. **Write `Orders` (13 columns):** `[serverNowIso, ref, safe(name), safe(phone), safe(email),
    safe(address), safe(shippingLabel), shippingCost, itemsCanonical, units, totalMYR,
-   PAYMENT_METHOD, FIXED_STATUS]`.
+   PAYMENT_METHOD, FIXED_STATUS]`. Pickup occupies the same columns with `''`, `Self-pickup` and
+   `0`; the sheet schema never changes.
 4. **Write `Audit`:** `[serverNowIso, ref, units, totalMYR]` into columns A–D. This is the durable
    dedup ledger; even if the cache is flushed, replay protection survives.
 5. **Increment:** `CacheService.getScriptCache().put(key, count + 1, 3600)`.
@@ -283,7 +297,7 @@ and cannot do any of them.
 
 | # | File | Change | Notes |
 |---|------|--------|-------|
-| 1 | `google-apps-script/Code.gs` | Replace with the hardened script from §2 | Keep `doGet` response exactly `{"ok":true,"service":"SURYA order log","columns":13}` and `doPost` success exactly `{ok:true,reference}`. Keep `LockService`. |
+| 1 | `google-apps-script/Code.gs` | Replace with the hardened script from §2 | Keep `doGet` response exactly `{"ok":true,"service":"SURYA order log","columns":13}` and `doPost` success exactly `{ok:true,reference}`. Keep `LockService`, the 13 columns and the allow-listed `fulfillment` mode (pickup = zero postage). |
 | 2 | `src/types.ts` | Add optional `lines?: Array<{ slug: string; name: string; quantity: number }>` to `SheetOrderPayload` | Additive only; existing fields unchanged. |
 | 3 | `src/lib/sheet.ts` | In `buildSheetPayload()`, include `lines: order.lines.map(({slug,name,quantity}) => ({slug,name,quantity}))` | No other logic changes; `App.tsx` already carries `order.lines`. Legacy queued payloads without `lines` still work via the server fallback. |
 | 4 | `SECURITY.md` | This document | Owner performs §3 manually; nothing to code. |
@@ -294,8 +308,10 @@ response shapes, all `VITE_*` variables, `package.json`, and the thirteen sheet 
 
 **Deployment order:** merge code → owner pastes `Code.gs` into Apps Script and creates a new
 deployment/version → owner completes §3 → rebuild/redeploy the static site with the updated
-`buildSheetPayload` → smoke-test one real order and confirm exactly one row in `Orders` and one in
-`Audit`.
+`buildSheetPayload` → smoke-test one real delivery order and one self-pickup order, confirming
+exactly one row each in `Orders` and `Audit`. **A new Web App deployment/version is mandatory:**
+pasting new code without redeploying leaves the old script live at the same `/exec` URL, so new
+pickup payloads would be rejected or logged without the server-owned fulfillment rules.
 
 **Compatibility concern to watch:** the current frontend queues any `{ok:false}` response and
 retries it on future page loads. During a rate-limit flood, a genuine customer's order will be

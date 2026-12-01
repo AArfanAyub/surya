@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { formatMYR } from '../lib/pricing';
-import { SHIPPING } from '../lib/shipping';
-import type { CartLineView, Customer, ShippingRegion } from '../types';
+import { PICKUP_HINT, PICKUP_LABEL, SHIPPING } from '../lib/shipping';
+import type { CartLineView, Customer, Fulfillment, ShippingRegion } from '../types';
 import { PaymentPanel } from './PaymentPanel';
 import { QuantityStepper } from './QuantityStepper';
 
@@ -51,13 +51,23 @@ export function CheckoutForm({
   const [errors, setErrors] = useState<FormErrors>({});
   const [paid, setPaid] = useState(false);
 
+  const isPickup = customer.fulfillment === 'pickup';
   const shipping = SHIPPING[customer.shippingRegion] ?? SHIPPING.west;
-  const grandTotal = subtotal + shipping.cost;
+  const shippingCost = isPickup ? 0 : shipping.cost;
+  const shippingLabel = isPickup ? PICKUP_LABEL : shipping.label;
+  const grandTotal = subtotal + shippingCost;
 
   const update = (field: TextField, value: string): void => {
     onCustomerChange({ ...customer, [field]: value });
     if (errors[field] !== undefined) {
       setErrors((current) => ({ ...current, [field]: undefined }));
+    }
+  };
+
+  const updateFulfillment = (fulfillment: Fulfillment): void => {
+    onCustomerChange({ ...customer, fulfillment });
+    if (fulfillment === 'pickup') {
+      setErrors((current) => ({ ...current, address: undefined, shipping: undefined }));
     }
   };
 
@@ -79,11 +89,14 @@ export function CheckoutForm({
     if (!EMAIL_PATTERN.test(customer.email.trim())) {
       next.email = 'Enter a valid email address.';
     }
-    if (customer.address.trim().length < ADDRESS_MIN_LENGTH || CTRL_PATTERN.test(customer.address)) {
-      next.address = `Enter a full delivery address (at least ${ADDRESS_MIN_LENGTH} characters).`;
-    }
-    if (customer.shippingRegion !== 'west' && customer.shippingRegion !== 'east') {
-      next.shipping = 'Select a shipping region.';
+    if (!isPickup) {
+      if (customer.address.trim().length < ADDRESS_MIN_LENGTH || customer.address.trim().length > 300 ||
+          CTRL_PATTERN.test(customer.address)) {
+        next.address = `Enter a full delivery address (at least ${ADDRESS_MIN_LENGTH} characters).`;
+      }
+      if (customer.shippingRegion !== 'west' && customer.shippingRegion !== 'east') {
+        next.shipping = 'Select a shipping region.';
+      }
     }
     if (!paid) {
       next.payment = 'Please confirm that you have completed the payment.';
@@ -178,44 +191,83 @@ export function CheckoutForm({
             />
             {errors.email !== undefined && <p id="error-email" role="alert" className="mt-2 border-l-2 border-accent pl-3 text-xs text-ink">{errors.email}</p>}
           </div>
-          <div>
-            <label htmlFor="checkout-address" className="text-xs uppercase tracking-[0.14em] text-muted">
-              Delivery address <span aria-hidden="true">*</span>
-            </label>
-            <textarea
-              id="checkout-address"
-              name="address"
-              rows={3}
-              autoComplete="street-address"
-              required
-              value={customer.address}
-              onChange={(event) => update('address', event.target.value)}
-              aria-invalid={errors.address !== undefined}
-              aria-describedby={errors.address !== undefined ? 'error-address' : undefined}
-              className={`${fieldClass(errors.address !== undefined)} min-h-24 resize-y`}
-              placeholder="House / flat number, street, city, postcode"
-            />
-            {errors.address !== undefined && <p id="error-address" role="alert" className="mt-2 border-l-2 border-accent pl-3 text-xs text-ink">{errors.address}</p>}
-          </div>
-          <div>
-            <label htmlFor="checkout-shipping" className="text-xs uppercase tracking-[0.14em] text-muted">
-              Shipping region <span aria-hidden="true">*</span>
-            </label>
-            <select
-              id="checkout-shipping"
-              name="shippingRegion"
-              required
-              value={customer.shippingRegion}
-              onChange={(event) => updateShippingRegion(event.target.value as ShippingRegion)}
-              aria-invalid={errors.shipping !== undefined}
-              aria-describedby={errors.shipping !== undefined ? 'error-shipping' : undefined}
-              className={fieldClass(errors.shipping !== undefined)}
-            >
-              <option value="west">{SHIPPING.west.label} — {formatMYR(SHIPPING.west.cost)}</option>
-              <option value="east">{SHIPPING.east.label} — {formatMYR(SHIPPING.east.cost)}</option>
-            </select>
-            {errors.shipping !== undefined && <p id="error-shipping" role="alert" className="mt-2 border-l-2 border-accent pl-3 text-xs text-ink">{errors.shipping}</p>}
-          </div>
+          <fieldset>
+            <legend className="text-xs uppercase tracking-[0.14em] text-muted">How would you like your order?</legend>
+            <div className="mt-2 grid grid-cols-2 gap-2 rounded-sm border border-hairline bg-white p-1">
+              <label className={`flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-sm px-3 text-sm transition-colors ${
+                !isPickup ? 'bg-ink text-white' : 'text-ink'
+              }`}>
+                <input
+                  id="fulfillment-delivery"
+                  name="fulfillment"
+                  type="radio"
+                  value="delivery"
+                  checked={!isPickup}
+                  onChange={() => updateFulfillment('delivery')}
+                  className="h-4 w-4 accent-accent"
+                />
+                Delivery
+              </label>
+              <label className={`flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-sm px-3 text-sm transition-colors ${
+                isPickup ? 'bg-ink text-white' : 'text-ink'
+              }`}>
+                <input
+                  id="fulfillment-pickup"
+                  name="fulfillment"
+                  type="radio"
+                  value="pickup"
+                  checked={isPickup}
+                  onChange={() => updateFulfillment('pickup')}
+                  className="h-4 w-4 accent-accent"
+                />
+                Self-pickup
+              </label>
+            </div>
+          </fieldset>
+          {isPickup ? (
+            <p role="status" className="border-l-2 border-accent pl-3 text-sm text-ink">{PICKUP_HINT}</p>
+          ) : (
+            <>
+              <div>
+                <label htmlFor="checkout-address" className="text-xs uppercase tracking-[0.14em] text-muted">
+                  Delivery address <span aria-hidden="true">*</span>
+                </label>
+                <textarea
+                  id="checkout-address"
+                  name="address"
+                  rows={3}
+                  autoComplete="street-address"
+                  required
+                  value={customer.address}
+                  onChange={(event) => update('address', event.target.value)}
+                  aria-invalid={errors.address !== undefined}
+                  aria-describedby={errors.address !== undefined ? 'error-address' : undefined}
+                  className={`${fieldClass(errors.address !== undefined)} min-h-24 resize-y`}
+                  placeholder="House / flat number, street, city, postcode"
+                />
+                {errors.address !== undefined && <p id="error-address" role="alert" className="mt-2 border-l-2 border-accent pl-3 text-xs text-ink">{errors.address}</p>}
+              </div>
+              <div>
+                <label htmlFor="checkout-shipping" className="text-xs uppercase tracking-[0.14em] text-muted">
+                  Shipping region <span aria-hidden="true">*</span>
+                </label>
+                <select
+                  id="checkout-shipping"
+                  name="shippingRegion"
+                  required
+                  value={customer.shippingRegion}
+                  onChange={(event) => updateShippingRegion(event.target.value as ShippingRegion)}
+                  aria-invalid={errors.shipping !== undefined}
+                  aria-describedby={errors.shipping !== undefined ? 'error-shipping' : undefined}
+                  className={fieldClass(errors.shipping !== undefined)}
+                >
+                  <option value="west">{SHIPPING.west.label} — {formatMYR(SHIPPING.west.cost)}</option>
+                  <option value="east">{SHIPPING.east.label} — {formatMYR(SHIPPING.east.cost)}</option>
+                </select>
+                {errors.shipping !== undefined && <p id="error-shipping" role="alert" className="mt-2 border-l-2 border-accent pl-3 text-xs text-ink">{errors.shipping}</p>}
+              </div>
+            </>
+          )}
         </section>
 
         <section className="mt-12" aria-labelledby="items-title">
@@ -264,8 +316,12 @@ export function CheckoutForm({
             <dd className="tabular-nums">{formatMYR(subtotal)}</dd>
           </div>
           <div className="flex justify-between gap-3 text-muted">
-            <dt>Postage — {shipping.label}</dt>
-            <dd className="shrink-0 tabular-nums">{formatMYR(shipping.cost)}</dd>
+            <dt>Fulfillment</dt>
+            <dd className="shrink-0 text-right">{isPickup ? PICKUP_LABEL : 'Delivery'}</dd>
+          </div>
+          <div className="flex justify-between gap-3 text-muted">
+            <dt>Postage — {shippingLabel}</dt>
+            <dd className="shrink-0 tabular-nums">{formatMYR(shippingCost)}</dd>
           </div>
           <div className="flex justify-between border-t border-hairline pt-4 text-ink">
             <dt>Total (MYR)</dt>

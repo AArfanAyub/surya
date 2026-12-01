@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { formatMYR } from '../lib/pricing';
 import { formatMalaysiaDateTime, WHATSAPP_LINE } from '../lib/receipt';
+import { PICKUP_HINT, PICKUP_LABEL } from '../lib/shipping';
 import type { Order } from '../types';
 
 interface ReceiptViewProps {
@@ -14,7 +15,9 @@ export function ReceiptView({ order, onDownload, onContinue }: ReceiptViewProps)
   const [downloadError, setDownloadError] = useState(false);
   const [downloading, setDownloading] = useState(false);
 
+  const isPickup = order.fulfillment === 'pickup';
   const shippingLabel = order.shippingLabel ?? 'Legacy (no postage)';
+  const fulfillmentLabel = isPickup ? PICKUP_LABEL : shippingLabel;
   const shippingCost = order.shippingCost ?? 0;
   const itemsSubtotal = order.itemsSubtotal ?? order.totalMYR - shippingCost;
 
@@ -63,9 +66,20 @@ export function ReceiptView({ order, onDownload, onContinue }: ReceiptViewProps)
             <dd className="tabular-nums text-ink">{order.phone}</dd>
           </div>
           <div className="flex flex-wrap justify-between gap-2">
-            <dt className="text-muted">Delivery address</dt>
-            <dd className="max-w-md whitespace-pre-line text-right text-ink">{order.address}</dd>
+            <dt className="text-muted">Fulfillment</dt>
+            <dd className="text-right text-ink">{fulfillmentLabel}</dd>
           </div>
+          {isPickup ? (
+            <div className="flex flex-wrap justify-between gap-2">
+              <dt className="text-muted">Collection</dt>
+              <dd className="text-right text-ink">{PICKUP_HINT}</dd>
+            </div>
+          ) : (
+            <div className="flex flex-wrap justify-between gap-2">
+              <dt className="text-muted">Delivery address</dt>
+              <dd className="max-w-md whitespace-pre-line text-right text-ink">{order.address}</dd>
+            </div>
+          )}
           <div className="flex flex-wrap justify-between gap-2 border-t border-hairline pt-4">
             <dt className="text-muted">Subtotal (items)</dt>
             <dd className="tabular-nums text-ink">{formatMYR(itemsSubtotal)}</dd>

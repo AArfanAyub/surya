@@ -10,8 +10,14 @@ export type MotifKey =
   | 'leaf'
   | 'capsule-leaf';
 
+/** How an order is fulfilled: courier delivery or seller collection. */
+export type Fulfillment = 'delivery' | 'pickup';
+
 /** The two delivery regions used to compute postage. */
 export type ShippingRegion = 'west' | 'east';
+
+/** Region written to the sheet: `pickup` marks an order with no delivery. */
+export type StoredShippingRegion = ShippingRegion | 'pickup';
 
 /** A catalogue product. The unit price is defined once in `data/products.ts`. */
 export interface Product {
@@ -40,6 +46,7 @@ export interface Customer {
   name: string;
   phone: string;
   email: string;
+  fulfillment: Fulfillment;
   address: string;
   shippingRegion: ShippingRegion;
 }
@@ -54,8 +61,8 @@ export interface OrderLine {
 }
 
 /**
- * A completed order. `totalMYR` is the GRAND TOTAL (items + postage);
- * the item-only amount is kept separately in `itemsSubtotal`.
+ * A completed order. `totalMYR` is the GRAND TOTAL (items + postage, where
+ * pickup has zero postage); the item-only amount is `itemsSubtotal`.
  * `status` is seller-internal and is never customer-facing.
  */
 export interface Order {
@@ -64,8 +71,9 @@ export interface Order {
   name: string;
   phone: string;
   email: string;
+  fulfillment: Fulfillment;
   address: string;
-  shippingRegion: ShippingRegion;
+  shippingRegion: StoredShippingRegion;
   shippingLabel: string;
   shippingCost: number;
   itemsSubtotal: number;
@@ -84,8 +92,9 @@ export interface SheetOrderPayload {
   name: string;
   phone: string;
   email: string;
+  fulfillment: Fulfillment;
   address: string;
-  shippingRegion: ShippingRegion;
+  shippingRegion: StoredShippingRegion;
   shippingLabel: string;
   shippingCost: number;
   itemsSubtotal: number;

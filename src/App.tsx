@@ -11,10 +11,10 @@ import { getProductBySlug, PRODUCTS, UNIT_PRICE_MYR } from './data/products';
 import { useCart } from './hooks/useCart';
 import { formatMYR, lineTotal } from './lib/pricing';
 import { downloadReceipt } from './lib/receipt';
-import { SHIPPING } from './lib/shipping';
+import { PICKUP_LABEL, SHIPPING } from './lib/shipping';
 import { generateReference } from './lib/reference';
 import { isSheetConfigured, submitOrder, flushPendingOrders } from './lib/sheet';
-import type { CartLineView, Customer, Order, OrderLine } from './types';
+import type { CartLineView, Customer, Order, OrderLine, StoredShippingRegion } from './types';
 
 type View = 'home' | 'detail' | 'checkout' | 'success';
 
@@ -31,6 +31,7 @@ export function App(): JSX.Element {
     name: '',
     phone: '',
     email: '',
+    fulfillment: 'delivery',
     address: '',
     shippingRegion: 'west',
   });
@@ -106,19 +107,26 @@ export function App(): JSX.Element {
         unitPrice: line.unitPrice,
         lineTotal: line.lineTotal,
       }));
-      const shippingRegion = customer.shippingRegion === 'east' ? 'east' : 'west';
-      const shipping = SHIPPING[shippingRegion];
+      const isPickup = customer.fulfillment === 'pickup';
+      const fulfillment = customer.fulfillment === 'pickup' ? 'pickup' : 'delivery';
+      // Pickup orders carry no address and a sentinel region so the sheet is unambiguous.
+      const shippingRegion: StoredShippingRegion = isPickup
+        ? 'pickup'
+        : (customer.shippingRegion === 'east' ? 'east' : 'west');
+      const shipping = SHIPPING[customer.shippingRegion] ?? SHIPPING.west;
       const itemsSubtotal = cart.subtotal;
-      const shippingCost = shipping.cost;
+      const shippingCost = isPickup ? 0 : shipping.cost;
+      const shippingLabel = isPickup ? PICKUP_LABEL : shipping.label;
       const order: Order = {
         timestamp: now.toISOString(),
         reference,
         name: customer.name.trim(),
         phone: customer.phone.trim(),
         email: customer.email.trim(),
-        address: customer.address.trim(),
+        fulfillment,
+        address: isPickup ? '' : customer.address.trim(),
         shippingRegion,
-        shippingLabel: shipping.label,
+        shippingLabel,
         shippingCost,
         itemsSubtotal,
         lines,

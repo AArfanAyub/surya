@@ -30,6 +30,7 @@ export function buildSheetPayload(order: Order): SheetOrderPayload {
     name: order.name,
     phone: order.phone,
     email: order.email,
+    fulfillment: order.fulfillment,
     address: order.address,
     shippingRegion: order.shippingRegion,
     shippingLabel: order.shippingLabel,
