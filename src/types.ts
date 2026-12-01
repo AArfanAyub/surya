@@ -70,6 +70,7 @@ export interface SheetOrderPayload {
   name: string;
   phone: string;
   email: string;
+  lines?: Array<{ slug: string; name: string; quantity: number }>;
   items: string;
   totalUnits: number;
   totalMYR: number;

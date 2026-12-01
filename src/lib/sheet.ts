@@ -30,6 +30,7 @@ export function buildSheetPayload(order: Order): SheetOrderPayload {
     name: order.name,
     phone: order.phone,
     email: order.email,
+    lines: order.lines.map(({ slug, name, quantity }) => ({ slug, name, quantity })),
     items: order.items,
     totalUnits: order.totalUnits,
     totalMYR: order.totalMYR,

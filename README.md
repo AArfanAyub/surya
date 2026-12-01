@@ -34,6 +34,9 @@ https://docs.google.com/spreadsheets/d/1vbiOXVqEWDoHjayWhVAuo50N5Aq08iSzvytdTY_z
    for local development, and into the Cloudflare Pages environment variable of the same name.
 7. Rebuild/redeploy so Vite inlines the URL at build time.
 
+For validation, deduplication, rate limiting and manual sheet-protection steps, see
+[SECURITY.md](./SECURITY.md).
+
 `Code.gs` writes exactly these ten columns in order:
 `Timestamp | Reference | Name | Phone | Email | Items | Total Units | Total (MYR) | Payment Method | Status`.
 The status written is `Pending verification`, for the seller only. It is never printed on the
