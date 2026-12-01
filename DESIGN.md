@@ -146,11 +146,13 @@ scrim click, and restores body scroll on unmount.
 ### 4.7 Checkout
 
 A single form in **two columns at `lg`**: left (`minmax(0,1fr)`) holds `Back to scents`,
-the page title, the three validated fields (Full name, Phone number, Gmail/Email address)
-and an editable order list with steppers, line totals and Remove. Right column (360px) is a
-white, hairline-bordered **sticky summary** (`lg:sticky lg:top-6`) showing units, subtotal,
-`Total (MYR)` in 24px serif, the payment panel and the `Confirm order` button. On mobile the
-summary stacks below the form. A small note states the assumption: no shipping or tax.
+the page title, the validated fields (Full name, Phone number, Gmail/Email address, Delivery
+address, Shipping region) and an editable order list with steppers, line totals and Remove.
+Right column (360px) is a white, hairline-bordered **sticky summary** (`lg:sticky lg:top-6`)
+showing units, subtotal (items), postage with its region label, `Total (MYR)` as the grand
+total in 24px serif, the payment panel and the `Confirm order` button. On mobile the summary
+stacks below the form. Postage is RM7 for West Malaysia (Semenanjung) and RM10 for East
+Malaysia (Sabah & Sarawak).
 
 ### 4.8 Payment panel
 
@@ -164,11 +166,13 @@ button. If the image fails to load, an inline owner setup message replaces it.
 
 Centred, narrow (`max-w-2xl`) and quiet: `Your order` eyebrow, `Keep this reference.`
 headline, one sentence about the downloadable receipt, then a white hairline panel with
-reference, Malaysia-local date/time, name, email, total, `Download receipt` and
-`Continue shopping`. There is deliberately **no status wording**: seller verification
-never appears here or on the receipt. The PNG receipt carries the SURYA mark, reference,
-customer details, item table, total, payment method and a QR thumbnail, and closes with
-only `Thank you for your order.`
+reference, Malaysia-local date/time, name, email, phone, delivery address, items subtotal,
+postage, grand total, the uppercase WhatsApp follow-up notice, `Thank you for your order.`,
+`Download receipt` and `Continue shopping`. There is deliberately **no status wording**: seller
+verification never appears here or on the receipt. The PNG receipt carries the SURYA mark,
+reference, customer details and address, item table, subtotal, postage, grand total, payment
+method, a QR thumbnail, the same uppercase WhatsApp notice and the closing line
+`Thank you for your order.`
 
 ### 4.10 Footer
 

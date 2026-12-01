@@ -22,7 +22,7 @@ export function isSheetConfigured(): boolean {
   return /^https:\/\/script\.google\.com\/.*\/exec(?:[/?#].*)?$/.test(SHEETS_WEBAPP_URL);
 }
 
-/** Map a completed order onto the exact ten sheet columns. */
+/** Map a completed order onto the exact thirteen sheet columns. */
 export function buildSheetPayload(order: Order): SheetOrderPayload {
   return {
     timestamp: order.timestamp,
@@ -30,6 +30,11 @@ export function buildSheetPayload(order: Order): SheetOrderPayload {
     name: order.name,
     phone: order.phone,
     email: order.email,
+    address: order.address,
+    shippingRegion: order.shippingRegion,
+    shippingLabel: order.shippingLabel,
+    shippingCost: order.shippingCost,
+    itemsSubtotal: order.itemsSubtotal,
     lines: order.lines.map(({ slug, name, quantity }) => ({ slug, name, quantity })),
     items: order.items,
     totalUnits: order.totalUnits,

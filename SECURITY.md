@@ -8,6 +8,8 @@ seller. Nothing in this design adds a paid service, a login step, or a secret to
 **Assumptions (documented, not asked):**
 - The seven catalogue products and the single price `RM14` are stable; both are mirrored as a
   server-side allow-list in `Code.gs`.
+- Postage is RM7 for West Malaysia (Semenanjung) and RM10 for East Malaysia
+  (Sabah & Sarawak); the server mirrors these as its own allow-list.
 - The storefront's `items` format is exactly `"<name> x<qty>; <name> x<qty>"` (produced in
   `src/App.tsx`), so it can be parsed strictly for legacy queued orders.
 - The owner will paste the new `Code.gs` into the Apps Script editor and redeploy manually;
@@ -25,7 +27,7 @@ seller. Nothing in this design adds a paid service, a login step, or a secret to
 | T2 | Anyone with the sheet link manually edits or deletes rows | Loss/alteration of the sales record | Owner-only sharing + sheet protection on `Orders` and `Audit` (manual steps in §3) | Protection stops *other editors*; it does not stop the owner's own account if compromised, and it does not stop writes made *through* the script (that is T1). |
 | T3 | Formula injection: a name/email/phone beginning with `= + - @` | Sheet formula executes on open/export; data exfiltration or cell corruption | `safeCell()` prefixes a `'` to any value with a dangerous leading char and strips control characters. `Items` is regenerated from the allow-list, so attacker text never reaches that column at all | CSV export of a sanitised cell may show the leading apostrophe; harmless. |
 | T4 | Replay of the same reference | Duplicate rows / double counting | Hidden `Audit` sheet is the durable ledger; duplicate reference is detected under `LockService` and returns an idempotent ack with **no new row** | Only exact replays are blocked; an attacker can mint unlimited fresh references. |
-| T5 | Client inflates `totalMYR`/`totalUnits` or invents products | Fake totals, bogus items in the ledger | Server **ignores** client `totalMYR`, `totalUnits`, `status`, `timestamp` and per-line prices; recomputes `units × RM14` from validated catalog entries | None for the ledger. Payment verification was and remains manual. |
+| T5 | Client inflates `totalMYR`/`totalUnits`, invents products or sets its own postage | Fake totals, bogus items in the ledger | Server **ignores** client `totalMYR`, `itemsSubtotal`, `totalUnits`, `shippingCost`, `shippingLabel`, `status`, `timestamp` and per-line prices; recomputes `14 × units + server-owned postage` from validated catalog entries and a region allow-list | None for the ledger. Payment verification was and remains manual. |
 | T6 | Flood of requests (DoS / quota exhaustion) | Legitimate orders delayed; Apps Script quotas consumed | Body-size cap, cheap validation before any sheet access, global fixed-window counter in `CacheService` (30 accepted orders/hour), all under lock | Global, not per-client: a flood can still block real customers. Apps Script does not expose a reliable client IP. |
 | T7 | Developer adds an "API secret" or signed token to the React bundle | False sense of security; secret is public | **No frontend secret exists by design** — see §4 | Anyone who loads the site can read and replay any value shipped in the bundle. |
 | T8 | Client backdates `timestamp` or sets `Status = Paid` | Misleading ledger | Server writes `new Date().toISOString()` and the fixed status `Pending verification`; client values are discarded | None. |
@@ -47,6 +49,12 @@ var MAX_BODY_BYTES = 8192;
 var MAX_LINES = 7;                         // seven catalogue products
 var MIN_QTY = 1, MAX_QTY_PER_LINE = 99;    // matches frontend QuantityStepper
 var NAME_MAX = 80, PHONE_MAX = 16, EMAIL_MAX = 120;
+var ADDRESS_MIN = 10, ADDRESS_MAX = 300;
+var SHIPPING = {
+  west: { label: 'West Malaysia (Semenanjung)', cost: 7 },
+  east: { label: 'East Malaysia (Sabah & Sarawak)', cost: 10 }
+};
+var LEGACY_SHIPPING_LABEL = 'Legacy (no postage)';
 
 var REF_RE   = /^SURYA-(\d{8})-([A-Z0-9]{5})$/;
 var PHONE_RE = /^(?:\+60|0)1\d[\s-]?\d{3}[\s-]?\d{4}$/;
@@ -68,8 +76,18 @@ var RATE_WINDOW_MS = 60 * 60 * 1000;       // 1 hour, fixed window
 var RATE_MAX_ACCEPTED = 30;                // accepted orders per window, GLOBAL
 ```
 
-`HEADERS` stays exactly the current ten columns and `doGet()` stays exactly
-`{"ok":true,"service":"SURYA order log","columns":10}`.
+`HEADERS` is exactly thirteen columns — Timestamp | Reference | Name | Phone |
+Email | Address | Shipping Region | Shipping Cost (MYR) | Items | Total Units |
+Total (MYR) | Payment Method | Status — and `doGet()` returns exactly
+`{"ok":true,"service":"SURYA order log","columns":13}`.
+
+**Server-owned shipping.** The browser sends only a `shippingRegion` code and a delivery address;
+the script looks up RM7 / RM10 and the display label in its own `SHIPPING` table. Any client
+`shippingCost` or `shippingLabel` is ignored for pricing, and the grand total is recomputed as
+`14 × units + postage`. If `shippingRegion` is absent the payload is an order queued by the
+previous build: it is accepted with `shippingCost = 0`, label `Legacy (no postage)`, no address
+requirement and no postage added to its total. New payloads with a missing/invalid region or
+address are rejected with the generic error.
 
 ### 2.2 Payload contract
 
@@ -78,8 +96,10 @@ Accepted request body is the existing `SheetOrderPayload` plus **one additive op
 ```json
 {
   "timestamp": "…", "reference": "SURYA-20261201-A1B2C", "name": "…",
-  "phone": "…", "email": "…", "items": "Kasturi Raudah x2; …",
-  "totalUnits": 2, "totalMYR": 28, "paymentMethod": "…", "status": "…",
+  "phone": "…", "email": "…", "address": "12 Jalan Mawar, 50000 Kuala Lumpur",
+  "shippingRegion": "west", "shippingLabel": "…", "shippingCost": 7,
+  "items": "Kasturi Raudah x2; …",
+  "totalUnits": 2, "totalMYR": 35, "paymentMethod": "…", "status": "…",
   "lines": [ { "slug": "kasturi-raudah", "name": "Kasturi Raudah", "quantity": 2 } ]
 }
 ```
@@ -90,8 +110,9 @@ Accepted request body is the existing `SheetOrderPayload` plus **one additive op
   must be an exact canonical name in `CATALOG`. This preserves the customer journey with zero
   lost orders.
 - `lines` present but malformed → reject (do **not** silently fall back).
-- The client's `name`, `unitPrice`, `lineTotal`, `totalUnits`, `totalMYR`, `status` and `timestamp`
-  inside `lines`/top level are never trusted for pricing.
+- The client's `name`, `unitPrice`, `lineTotal`, `totalUnits`, `itemsSubtotal`, `totalMYR`,
+  `shippingCost`, `shippingLabel`, `status` and `timestamp` inside `lines`/top level are never
+  trusted for pricing; only `shippingRegion` selects the server's postage entry.
 
 ### 2.3 Validation pipeline (order matters — cheap checks first)
 
@@ -103,12 +124,16 @@ Accepted request body is the existing `SheetOrderPayload` plus **one additive op
 4. `phone`: string, trimmed, length ≤16, `PHONE_RE`, no control characters (`\s` in the regex
    would otherwise allow tabs/newlines).
 5. `email`: string, trimmed, length ≤120, `EMAIL_RE`, no control characters.
-6. `paymentMethod`: must equal `PAYMENT_METHOD` exactly (if absent on a legacy payload, accept
+6. `shippingRegion`: when present, exactly `west` or `east`; the accompanying `address` must be
+   a string of 10–300 trimmed characters with no control characters. When the field is absent,
+   treat the payload as legacy (zero postage, no address requirement).
+7. `paymentMethod`: must equal `PAYMENT_METHOD` exactly (if absent on a legacy payload, accept
    and substitute the constant).
-7. Resolve items via §2.2; enforce 1–7 lines, no duplicate slugs, qty integer 1–99.
-   Recompute `units = sum(qty)` and `totalMYR = UNIT_PRICE_MYR * units`. Rebuild the canonical
-   `items` string from allow-listed names, so no attacker-supplied text reaches that cell.
-8. Only after all of the above passes: acquire the script lock.
+8. Resolve items via §2.2; enforce 1–7 lines, no duplicate slugs, qty integer 1–99.
+   Recompute `itemsSubtotal = UNIT_PRICE_MYR * units` and the grand total
+   `totalMYR = itemsSubtotal + serverShippingCost`. Rebuild the canonical `items` string from
+   allow-listed names, so no attacker-supplied text reaches that cell.
+9. Only after all of the above passes: acquire the script lock.
 
 ### 2.4 Formula-injection sanitisation
 
@@ -121,8 +146,9 @@ function safeCell(value) {
 }
 ```
 
-Apply `safeCell()` to `name`, `phone`, `email`, the canonical `items` string and `paymentMethod`
-before `appendRow`. Numbers (`units`, `totalMYR`) are written as real numbers, not strings.
+Apply `safeCell()` to `name`, `phone`, `email`, `address`, the server-generated shipping label,
+the canonical `items` string and `paymentMethod` before `appendRow`. Numbers (`shippingCost`,
+`units`, `totalMYR`) are written as real numbers, not strings.
 
 ### 2.5 Duplicate check, rate limit, and atomic-ish write
 
@@ -136,8 +162,9 @@ All three happen **inside** `LockService.getScriptLock().waitLock(15000)` with `
    `count = Number(CacheService.getScriptCache().get(key)) || 0`; if `count >= RATE_MAX_ACCEPTED`,
    reject with the generic error. The cache is script-scoped, so the counter is global across all
    visitors — the only option without client identity.
-3. **Write `Orders`:** `[serverNowIso, ref, safe(name), safe(phone), safe(email), itemsCanonical,
-   units, totalMYR, PAYMENT_METHOD, FIXED_STATUS]`.
+3. **Write `Orders` (13 columns):** `[serverNowIso, ref, safe(name), safe(phone), safe(email),
+   safe(address), safe(shippingLabel), shippingCost, itemsCanonical, units, totalMYR,
+   PAYMENT_METHOD, FIXED_STATUS]`.
 4. **Write `Audit`:** `[serverNowIso, ref, units, totalMYR]` into columns A–D. This is the durable
    dedup ledger; even if the cache is flushed, replay protection survives.
 5. **Increment:** `CacheService.getScriptCache().put(key, count + 1, 3600)`.
@@ -161,7 +188,7 @@ sequenceDiagram
 
     C->>G: POST text/plain JSON (payload + optional lines)
     G->>G: Cap body size, parse JSON, validate reference/customer/payment
-    G->>G: Resolve items from allow-list, recompute units & total, safeCell()
+    G->>G: Resolve items from allow-list, recompute units, postage & grand total, safeCell()
     G->>L: waitLock(15000)
     L-->>G: acquired
     G->>A: Read used references (column B)
@@ -172,7 +199,7 @@ sequenceDiagram
         alt count >= 30
             G-->>C: {ok:false, error:"Order could not be accepted."}
         else under limit
-            G->>O: appendRow(10 sanitised columns, server timestamp/status)
+            G->>O: appendRow(13 sanitised columns, server timestamp/status)
             G->>A: appendRow(reference ledger row)
             G->>K: put(count+1, 3600s)
             G-->>C: {ok:true, reference}
@@ -256,14 +283,14 @@ and cannot do any of them.
 
 | # | File | Change | Notes |
 |---|------|--------|-------|
-| 1 | `google-apps-script/Code.gs` | Replace with the hardened script from §2 | Keep `doGet` response exactly `{"ok":true,"service":"SURYA order log","columns":10}` and `doPost` success exactly `{ok:true,reference}`. Keep `LockService`. |
+| 1 | `google-apps-script/Code.gs` | Replace with the hardened script from §2 | Keep `doGet` response exactly `{"ok":true,"service":"SURYA order log","columns":13}` and `doPost` success exactly `{ok:true,reference}`. Keep `LockService`. |
 | 2 | `src/types.ts` | Add optional `lines?: Array<{ slug: string; name: string; quantity: number }>` to `SheetOrderPayload` | Additive only; existing fields unchanged. |
 | 3 | `src/lib/sheet.ts` | In `buildSheetPayload()`, include `lines: order.lines.map(({slug,name,quantity}) => ({slug,name,quantity}))` | No other logic changes; `App.tsx` already carries `order.lines`. Legacy queued payloads without `lines` still work via the server fallback. |
 | 4 | `SECURITY.md` | This document | Owner performs §3 manually; nothing to code. |
 | 5 | `README.md` *(optional)* | Add one line linking to `SECURITY.md` in the Google Sheet setup section | No functional change. |
 
-**Do not change:** `src/App.tsx`, `src/lib/receipt.ts` (the `Thank you for your order.` wording),
-`src/components/ReceiptView.tsx`, any `VITE_*` variable, `package.json`, or the ten sheet columns.
+**Keep stable:** the `Thank you for your order.` wording on the receipt, the `doGet`/`doPost`
+response shapes, all `VITE_*` variables, `package.json`, and the thirteen sheet columns.
 
 **Deployment order:** merge code → owner pastes `Code.gs` into Apps Script and creates a new
 deployment/version → owner completes §3 → rebuild/redeploy the static site with the updated

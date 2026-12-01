@@ -11,6 +11,7 @@ import { getProductBySlug, PRODUCTS, UNIT_PRICE_MYR } from './data/products';
 import { useCart } from './hooks/useCart';
 import { formatMYR, lineTotal } from './lib/pricing';
 import { downloadReceipt } from './lib/receipt';
+import { SHIPPING } from './lib/shipping';
 import { generateReference } from './lib/reference';
 import { isSheetConfigured, submitOrder, flushPendingOrders } from './lib/sheet';
 import type { CartLineView, Customer, Order, OrderLine } from './types';
@@ -26,7 +27,13 @@ export function App(): JSX.Element {
   const [detailSlug, setDetailSlug] = useState<string>('');
   const [detailQuantity, setDetailQuantity] = useState(1);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [customer, setCustomer] = useState<Customer>({ name: '', phone: '', email: '' });
+  const [customer, setCustomer] = useState<Customer>({
+    name: '',
+    phone: '',
+    email: '',
+    address: '',
+    shippingRegion: 'west',
+  });
   const [submitting, setSubmitting] = useState(false);
   const [completedOrder, setCompletedOrder] = useState<Order | null>(null);
   const submittingRef = useRef(false);
@@ -99,16 +106,25 @@ export function App(): JSX.Element {
         unitPrice: line.unitPrice,
         lineTotal: line.lineTotal,
       }));
+      const shippingRegion = customer.shippingRegion === 'east' ? 'east' : 'west';
+      const shipping = SHIPPING[shippingRegion];
+      const itemsSubtotal = cart.subtotal;
+      const shippingCost = shipping.cost;
       const order: Order = {
         timestamp: now.toISOString(),
         reference,
         name: customer.name.trim(),
         phone: customer.phone.trim(),
         email: customer.email.trim(),
+        address: customer.address.trim(),
+        shippingRegion,
+        shippingLabel: shipping.label,
+        shippingCost,
+        itemsSubtotal,
         lines,
         items: lines.map((line) => `${line.name} x${line.quantity}`).join('; '),
         totalUnits: cart.units,
-        totalMYR: cart.subtotal,
+        totalMYR: itemsSubtotal + shippingCost,
         paymentMethod: PAYMENT_METHOD,
         status: 'Pending verification',
       };

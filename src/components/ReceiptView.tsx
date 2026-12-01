@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { formatMYR } from '../lib/pricing';
-import { formatMalaysiaDateTime } from '../lib/receipt';
+import { formatMalaysiaDateTime, WHATSAPP_LINE } from '../lib/receipt';
 import type { Order } from '../types';
 
 interface ReceiptViewProps {
@@ -13,6 +13,10 @@ interface ReceiptViewProps {
 export function ReceiptView({ order, onDownload, onContinue }: ReceiptViewProps): JSX.Element {
   const [downloadError, setDownloadError] = useState(false);
   const [downloading, setDownloading] = useState(false);
+
+  const shippingLabel = order.shippingLabel ?? 'Legacy (no postage)';
+  const shippingCost = order.shippingCost ?? 0;
+  const itemsSubtotal = order.itemsSubtotal ?? order.totalMYR - shippingCost;
 
   const handleDownload = async (): Promise<void> => {
     setDownloading(true);
@@ -54,11 +58,32 @@ export function ReceiptView({ order, onDownload, onContinue }: ReceiptViewProps)
             <dt className="text-muted">Email</dt>
             <dd className="text-ink">{order.email}</dd>
           </div>
+          <div className="flex flex-wrap justify-between gap-2">
+            <dt className="text-muted">Phone</dt>
+            <dd className="tabular-nums text-ink">{order.phone}</dd>
+          </div>
+          <div className="flex flex-wrap justify-between gap-2">
+            <dt className="text-muted">Delivery address</dt>
+            <dd className="max-w-md whitespace-pre-line text-right text-ink">{order.address}</dd>
+          </div>
+          <div className="flex flex-wrap justify-between gap-2 border-t border-hairline pt-4">
+            <dt className="text-muted">Subtotal (items)</dt>
+            <dd className="tabular-nums text-ink">{formatMYR(itemsSubtotal)}</dd>
+          </div>
+          <div className="flex flex-wrap justify-between gap-2">
+            <dt className="text-muted">Postage — {shippingLabel}</dt>
+            <dd className="tabular-nums text-ink">{formatMYR(shippingCost)}</dd>
+          </div>
           <div className="flex flex-wrap justify-between gap-2 border-t border-hairline pt-4">
             <dt className="text-ink">Total (MYR)</dt>
             <dd className="font-display text-2xl tabular-nums text-ink">{formatMYR(order.totalMYR)}</dd>
           </div>
         </dl>
+
+        <p role="status" className="mt-7 border-l-2 border-accent bg-accent/5 px-4 py-3 text-xs font-semibold leading-relaxed tracking-[0.06em] text-accent">
+          {WHATSAPP_LINE}
+        </p>
+        <p className="mt-4 text-center font-display text-lg italic text-accent">Thank you for your order.</p>
 
         <button
           type="button"

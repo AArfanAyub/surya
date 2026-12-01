@@ -10,6 +10,9 @@ export type MotifKey =
   | 'leaf'
   | 'capsule-leaf';
 
+/** The two delivery regions used to compute postage. */
+export type ShippingRegion = 'west' | 'east';
+
 /** A catalogue product. The unit price is defined once in `data/products.ts`. */
 export interface Product {
   slug: string;
@@ -32,11 +35,13 @@ export interface CartLineView extends CartLine {
   lineTotal: number;
 }
 
-/** Customer contact details collected at checkout. */
+/** Customer contact and delivery details collected at checkout. */
 export interface Customer {
   name: string;
   phone: string;
   email: string;
+  address: string;
+  shippingRegion: ShippingRegion;
 }
 
 /** A resolved cart line with prices, used in orders and receipts. */
@@ -48,13 +53,22 @@ export interface OrderLine {
   lineTotal: number;
 }
 
-/** A completed order. `status` is seller-internal and is never customer-facing. */
+/**
+ * A completed order. `totalMYR` is the GRAND TOTAL (items + postage);
+ * the item-only amount is kept separately in `itemsSubtotal`.
+ * `status` is seller-internal and is never customer-facing.
+ */
 export interface Order {
   timestamp: string;
   reference: string;
   name: string;
   phone: string;
   email: string;
+  address: string;
+  shippingRegion: ShippingRegion;
+  shippingLabel: string;
+  shippingCost: number;
+  itemsSubtotal: number;
   lines: OrderLine[];
   items: string;
   totalUnits: number;
@@ -63,13 +77,18 @@ export interface Order {
   status: string;
 }
 
-/** Exact ten-field payload appended by `google-apps-script/Code.gs`. */
+/** Payload that `google-apps-script/Code.gs` maps onto thirteen sheet columns. */
 export interface SheetOrderPayload {
   timestamp: string;
   reference: string;
   name: string;
   phone: string;
   email: string;
+  address: string;
+  shippingRegion: ShippingRegion;
+  shippingLabel: string;
+  shippingCost: number;
+  itemsSubtotal: number;
   lines?: Array<{ slug: string; name: string; quantity: number }>;
   items: string;
   totalUnits: number;

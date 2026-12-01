@@ -23,6 +23,15 @@ var MAX_QTY_PER_LINE = 99; // matches frontend QuantityStepper
 var NAME_MAX = 80;
 var PHONE_MAX = 16;
 var EMAIL_MAX = 120;
+var ADDRESS_MIN = 10;
+var ADDRESS_MAX = 300;
+
+// Server-owned postage table. Client-supplied costs and labels are ignored.
+var SHIPPING = {
+  west: { label: 'West Malaysia (Semenanjung)', cost: 7 },
+  east: { label: 'East Malaysia (Sabah & Sarawak)', cost: 10 }
+};
+var LEGACY_SHIPPING_LABEL = 'Legacy (no postage)';
 
 var REF_RE = /^SURYA-(\d{8})-([A-Z0-9]{5})$/;
 var PHONE_RE = /^(?:\+60|0)1\d[\s-]?\d{3}[\s-]?\d{4}$/;
@@ -49,6 +58,9 @@ var HEADERS = [
   'Name',
   'Phone',
   'Email',
+  'Address',
+  'Shipping Region',
+  'Shipping Cost (MYR)',
   'Items',
   'Total Units',
   'Total (MYR)',
@@ -109,6 +121,28 @@ function doPost(e) {
     return rejectOrder();
   }
 
+  // Postage is server-owned. New payloads must carry a valid region and a
+  // delivery address; old queued payloads with no `shippingRegion` are still
+  // accepted with zero postage so no in-flight order is lost on deployment.
+  var isLegacyShipping = !Object.prototype.hasOwnProperty.call(order, 'shippingRegion');
+  var shippingRegion = '';
+  var shippingLabel = LEGACY_SHIPPING_LABEL;
+  var shippingCost = 0;
+  var address = '';
+  if (!isLegacyShipping) {
+    var requestedRegion = order.shippingRegion;
+    if (requestedRegion !== 'west' && requestedRegion !== 'east') {
+      return rejectOrder();
+    }
+    address = validateAddress(order.address);
+    if (address === null) {
+      return rejectOrder();
+    }
+    shippingRegion = requestedRegion;
+    shippingLabel = SHIPPING[requestedRegion].label;
+    shippingCost = SHIPPING[requestedRegion].cost;
+  }
+
   // Only legacy queued payloads (no `lines`) may omit paymentMethod; the
   // server supplies the constant in that case.
   if (Object.prototype.hasOwnProperty.call(order, 'paymentMethod')) {
@@ -128,7 +162,8 @@ function doPost(e) {
   for (var i = 0; i < lines.length; i += 1) {
     units += lines[i].quantity;
   }
-  var totalMYR = UNIT_PRICE_MYR * units;
+  var itemsSubtotal = UNIT_PRICE_MYR * units;
+  var totalMYR = itemsSubtotal + shippingCost; // grand total; client totals ignored
   var itemsCanonical = lines
     .map(function (line) {
       return line.name + ' x' + line.quantity;
@@ -164,6 +199,9 @@ function doPost(e) {
       safeCell(name),
       safeCell(phone),
       safeCell(email),
+      safeCell(address),
+      safeCell(shippingLabel),
+      shippingCost,
       safeCell(itemsCanonical),
       units,
       totalMYR,
@@ -243,6 +281,22 @@ function validateText(value, maxLength, enforceMin) {
     return null;
   }
   if (CTRL_RE.test(text)) {
+    return null;
+  }
+  return text;
+}
+
+/**
+ * Validate a delivery address: string, trimmed 10..300 chars, no control chars.
+ * @param {*} value Client-supplied address.
+ * @return {?string} Trimmed address, or null when invalid.
+ */
+function validateAddress(value) {
+  if (typeof value !== 'string' || CTRL_RE.test(value)) {
+    return null;
+  }
+  var text = value.trim();
+  if (text.length < ADDRESS_MIN || text.length > ADDRESS_MAX) {
     return null;
   }
   return text;

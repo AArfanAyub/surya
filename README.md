@@ -3,7 +3,8 @@
 A static, free-to-host storefront for seven Malaysian heritage fragrance and aroma products.
 Built with Vite + React + TypeScript + Tailwind CSS. Orders are written automatically to a
 Google Sheet through a free Google Apps Script Web App; payment verification stays manual for
-the seller, and the customer receipt prints only **“Thank you for your order.”**
+the seller. Customer receipts carry the warm **“Thank you for your order.”** line plus the
+follow-up notice: **“WE WILL CONTACT YOU AT WHATSAPP WHEN ORDER IS CONFIRM AND FOLLOW UP.”**
 
 The detailed visual and interaction specification is in [DESIGN.md](./DESIGN.md) — tokens,
 brand marks, screen-by-screen anatomy, states, touch targets and accessibility rules.
@@ -37,8 +38,9 @@ https://docs.google.com/spreadsheets/d/1vbiOXVqEWDoHjayWhVAuo50N5Aq08iSzvytdTY_z
 For validation, deduplication, rate limiting and manual sheet-protection steps, see
 [SECURITY.md](./SECURITY.md).
 
-`Code.gs` writes exactly these ten columns in order:
-`Timestamp | Reference | Name | Phone | Email | Items | Total Units | Total (MYR) | Payment Method | Status`.
+`Code.gs` writes exactly these thirteen columns in order:
+`Timestamp | Reference | Name | Phone | Email | Address | Shipping Region | Shipping Cost (MYR) | Items | Total Units | Total (MYR) | Payment Method | Status`.
+`Total (MYR)` is the grand total (items + postage); the item-only amount is shown on the receipt.
 The status written is `Pending verification`, for the seller only. It is never printed on the
 customer receipt or success screen.
 
@@ -82,8 +84,10 @@ Vite inlines `VITE_*` values at build time. `wrangler.toml` sets `pages_build_ou
 
 - Ivory `#FAF8F4`, ink `#1C1A17`, single accent `#B45B3E`, hairline `#E5DFD6`; serif display and
   system sans; monoline SVG marks only, no stock photography or emoji.
-- All prices come from one constant in `src/data/products.ts` (RM14.00); no shipping or tax is
-  charged. That assumption is stated in the checkout summary.
+- All item prices come from one constant in `src/data/products.ts` (RM14.00). Postage is set in
+  `src/lib/shipping.ts` and mirrored server-side in `Code.gs`: RM7 for West Malaysia
+  (Semenanjung), RM10 for East Malaysia (Sabah & Sarawak). Checkout requires a delivery address
+  and a region; the summary and receipt show items subtotal, postage and the grand total.
 - Cart persists in `localStorage`; quantity steppers are keyboard-operable and bounded 1–99.
 - References are `SURYA-YYYYMMDD-XXXXX` using `crypto.getRandomValues` (5 chars from 36, over 60
   million combinations per day); the date stamp uses Malaysia time (UTC+8).
@@ -129,6 +133,7 @@ src/vite-env.d.ts                Vite env typings
 src/data/products.ts             Seven products and the single RM14.00 price
 src/types.ts                     Shared domain types
 src/lib/pricing.ts               Quantity, totals and MYR formatting
+src/lib/shipping.ts              Postage regions, labels and costs (shared)
 src/lib/reference.ts             Crypto-random order references
 src/lib/sheet.ts                 Apps Script POST, retries and pending queue
 src/lib/receipt.ts               Canvas receipt rendering and PNG download

@@ -5,9 +5,14 @@ const SCALE = 2;
 const PAGE_WIDTH = 760;
 const INK = '#1C1A17';
 const ACCENT = '#B45B3E';
+const ACCENT_WASH = '#F7EDE8';
 const HAIRLINE = '#E5DFD6';
 const MUTED = '#6F6860';
 const CLOSING_LINE = 'Thank you for your order.';
+
+/** Exact uppercase follow-up line required on every receipt. */
+export const WHATSAPP_LINE =
+  'WE WILL CONTACT YOU AT WHATSAPP WHEN ORDER IS CONFIRM AND FOLLOW UP.';
 
 /** Render a date/time in the Malaysia timezone for the receipt. */
 export function formatMalaysiaDateTime(iso: string): string {
@@ -64,11 +69,45 @@ function fitText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number):
   return `${candidate}…`;
 }
 
+/** Wrap text into at most `maxLines` lines that fit the given width. */
+function wrapText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  maxLines: number,
+): string[] {
+  const words = text.trim().split(/\s+/).filter((word) => word.length > 0);
+  if (words.length === 0) {
+    return ['—'];
+  }
+  const lines: string[] = [];
+  let current = '';
+  words.forEach((word) => {
+    const candidate = current === '' ? word : `${current} ${word}`;
+    if (ctx.measureText(candidate).width <= maxWidth) {
+      current = candidate;
+      return;
+    }
+    if (current !== '') {
+      lines.push(current);
+    }
+    current = word;
+  });
+  if (current !== '') {
+    lines.push(current);
+  }
+  if (lines.length > maxLines) {
+    const overflow = lines.slice(maxLines - 1).join(' ');
+    return [...lines.slice(0, maxLines - 1), fitText(ctx, overflow, maxWidth)];
+  }
+  return lines;
+}
+
 /** Build the receipt canvas in memory. */
 export async function renderReceiptCanvas(order: Order): Promise<HTMLCanvasElement> {
-  const tableTop = 402;
+  const tableTop = 470;
   const rowHeight = 34;
-  const pageHeight = Math.max(1120, Math.ceil(tableTop + order.lines.length * rowHeight + 386));
+  const pageHeight = Math.max(1240, Math.ceil(tableTop + order.lines.length * rowHeight + 560));
   const canvas = document.createElement('canvas');
   canvas.width = PAGE_WIDTH * SCALE;
   canvas.height = pageHeight * SCALE;
@@ -79,6 +118,10 @@ export async function renderReceiptCanvas(order: Order): Promise<HTMLCanvasEleme
   ctx.scale(SCALE, SCALE);
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, PAGE_WIDTH, pageHeight);
+
+  const shippingLabel = order.shippingLabel ?? 'Legacy (no postage)';
+  const shippingCost = order.shippingCost ?? 0;
+  const itemsSubtotal = order.itemsSubtotal ?? UNIT_PRICE_MYR * order.totalUnits;
 
   let y = 76;
   drawBrandMark(ctx, 64, y);
@@ -126,8 +169,18 @@ export async function renderReceiptCanvas(order: Order): Promise<HTMLCanvasEleme
   ctx.fillText('Touch \'n Go eWallet', PAGE_WIDTH - 56, y + 24);
   ctx.fillText('(DuitNow QR)', PAGE_WIDTH - 56, y + 44);
   ctx.textAlign = 'left';
-  y = tableTop - 42;
 
+  ctx.fillStyle = MUTED;
+  ctx.font = '11px -apple-system, "Segoe UI", sans-serif';
+  ctx.fillText('DELIVERY ADDRESS', 56, y + 94);
+  ctx.fillStyle = INK;
+  ctx.font = '13px -apple-system, "Segoe UI", sans-serif';
+  const addressLines = wrapText(ctx, order.address, 560, 3);
+  addressLines.forEach((line, index) => {
+    ctx.fillText(line, 56, y + 114 + index * 18);
+  });
+
+  y = tableTop - 42;
   ctx.strokeStyle = HAIRLINE;
   ctx.beginPath();
   ctx.moveTo(56, y);
@@ -174,7 +227,17 @@ export async function renderReceiptCanvas(order: Order): Promise<HTMLCanvasEleme
   ctx.font = '11px -apple-system, "Segoe UI", sans-serif';
   ctx.fillStyle = MUTED;
   ctx.fillText(`${order.totalUnits} unit${order.totalUnits === 1 ? '' : 's'} × RM${UNIT_PRICE_MYR.toFixed(2)}`, PAGE_WIDTH - 56, y);
-  y += 36;
+  y += 28;
+  ctx.textAlign = 'left';
+  ctx.fillText('Items subtotal', 56, y);
+  ctx.textAlign = 'right';
+  ctx.fillText(`RM${itemsSubtotal.toFixed(2)}`, PAGE_WIDTH - 56, y);
+  y += 26;
+  ctx.textAlign = 'left';
+  ctx.fillText(`Postage — ${shippingLabel}`, 56, y);
+  ctx.textAlign = 'right';
+  ctx.fillText(`RM${shippingCost.toFixed(2)}`, PAGE_WIDTH - 56, y);
+  y += 40;
   ctx.font = '600 22px Georgia, serif';
   ctx.fillStyle = INK;
   ctx.fillText(`TOTAL (MYR)   RM${order.totalMYR.toFixed(2)}`, PAGE_WIDTH - 56, y);
@@ -207,7 +270,18 @@ export async function renderReceiptCanvas(order: Order): Promise<HTMLCanvasEleme
   ctx.moveTo(56, y);
   ctx.lineTo(PAGE_WIDTH - 56, y);
   ctx.stroke();
-  y += 44;
+  y += 22;
+
+  const bandHeight = 36;
+  ctx.fillStyle = ACCENT_WASH;
+  ctx.fillRect(56, y, PAGE_WIDTH - 112, bandHeight);
+  ctx.fillStyle = ACCENT;
+  ctx.font = '600 12px -apple-system, "Segoe UI", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(WHATSAPP_LINE, PAGE_WIDTH / 2, y + 23);
+  ctx.textAlign = 'left';
+  y += bandHeight + 30;
+
   ctx.textAlign = 'center';
   ctx.font = 'italic 19px Georgia, serif';
   ctx.fillStyle = ACCENT;
