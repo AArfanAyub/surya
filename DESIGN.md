@@ -2,23 +2,23 @@
 
 This document is the authoritative visual and interaction specification for the SURYA
 storefront. It describes the exact tokens, marks, screen anatomy, states and accessibility
-rules implemented in `src/`, and explains the layout patterns borrowed from the Mobbin
-references in the product brief.
+rules implemented in `src/`.
 
 ## 1. Design intent
 
-SURYA sells quiet, everyday Malaysian fragrance objects. The interface should feel like a
-calm shelf in a small studio: ivory paper, ink type, one warm terracotta accent, generous
-empty space and thin rules. Nothing flashes, nothing shouts, nothing decorates for its own
-sake. The customer should be able to browse, add, pay and download a receipt with minimal
-thinking.
+SURYA sells quiet, everyday Malaysian fragrance objects. The interface uses ivory paper,
+ink type and one warm terracotta accent, with generous vertical space and thin rules. There
+are no gradients, shadows or decorative animations. A customer can browse, add to the cart,
+pay and download a receipt without extra decisions.
 
-Three principles govern every screen:
+Three concrete rules apply to every screen:
 
-1. **Restraint over decoration** — one accent, no gradients, no shadows, near-zero radii.
-2. **Reading rhythm over density** — generous vertical spacing; one idea per block.
-3. **Clarity over persuasion** — sensory, modest scent language; no invented reviews, no
-   stock photography, no unproven benefit claims.
+1. **One accent, no decoration.** `#B45B3E` is the only accent colour; borders are 1px
+   hairlines, corners are 2px, and there are no gradients or shadows.
+2. **Space between ideas.** Major sections sit 48–96px apart, each block presents one idea,
+   and cards use 24px of inner padding.
+3. **Plain, modest copy.** Descriptions use sensory wording such as "traditionally used" and
+   "inspired by"; there are no invented reviews, stock photos or unproven benefit claims.
 
 ## 2. Visual identity
 
@@ -228,27 +228,7 @@ Additional rules:
 - WCAG AA contrast with the token ratios listed in §2.1; never place small accent text on
   ivory, and never rely on colour alone to convey an error.
 
-## 7. Rationale — borrowed Mobbin patterns
+## 7. Layout patterns
 
-- **Apple Shop grid / Hers grid:** large white cards on an ivory field, tiny uppercase
-  labels, sparse two/three-column rhythm and one clear action per card → §4.3–4.4.
-- **HelloFresh product cards:** quantity stepper directly on the card with instant `Added`
-  feedback → §4.4 and §5.
-- **lululemon / Shop checkout:** cart on the left, sticky order summary on the right,
-  one-page numbered payment flow that collapses below the form on mobile → §4.6–4.8.
-- **ZARA confirmation:** restrained thank-you/order-number screen with a quiet reference
-  rather than a celebratory success page → §4.9.
-
-These are pattern inspirations only; no pixels, copy or copyrighted screen content were
-copied.
-
-## 8. Acceptance check
-
-- [x] Exact tokens (#FAF8F4 / #1C1A17 / #B45B3E / #E5DFD6), serif+sans pairing, 4px scale,
-      1200px shell, 1px hairlines, near-zero radii, no gradients or shadows.
-- [x] Brand mark + seven monoline marks reused across header, receipt and favicon.
-- [x] Screen anatomy documented for header, hero CTA, grid, card, detail, drawer, checkout,
-      payment panel, success and footer; implemented in `src/`.
-- [x] States, 44px targets, 150ms transitions, reduced-motion, inline validation, double-submit
-      lock and AA contrast documented and implemented.
-- [x] Receipt and success screen contain no seller-verification status wording.
+Layout patterns follow conventional e-commerce browsing and checkout flows, informed by the
+Mobbin references in the original brief.

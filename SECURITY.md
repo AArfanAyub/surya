@@ -5,7 +5,7 @@ browser to a public Google Apps Script Web App (`Execute as: Me`, `Who has acces
 that appends a row to the `Orders` tab of the SURYA sheet. Payment is verified manually by the
 seller. Nothing in this design adds a paid service, a login step, or a secret to the frontend.
 
-**Assumptions (documented, not asked):**
+**Assumptions:**
 - The seven catalogue products and the single price `RM14` are stable; both are mirrored as a
   server-side allow-list in `Code.gs`.
 - Postage is RM7 for West Malaysia (Semenanjung) and RM10 for East Malaysia
@@ -229,9 +229,8 @@ sequenceDiagram
 These **must** be done by the owner in a browser while signed in. The Drive connector is read-only
 and cannot do any of them.
 
-1. **Open the sheet.** Go to
-   `https://docs.google.com/spreadsheets/d/1vbiOXVqEWDoHjayWhVAuo50N5Aq08iSzvytdTY_zERo/edit`
-   signed in as the owner.
+1. **Open the sheet.** Open the seller's private order spreadsheet in the browser, signed in as
+   the owner.
 2. **Restrict sharing.**
    - Click **Share** (top right).
    - Under **General access**, change **Anyone with the link** → **Restricted**.
@@ -290,30 +289,3 @@ and cannot do any of them.
 - **Protection is not backup.** Sheet protection stops edits/deletes by other editors; it does not
   stop the owner's own account being misused, nor accidental deletion by the owner. Periodic
   exports of the sheet remain advisable.
-
----
-
-## 5. Implementation checklist (engineer)
-
-| # | File | Change | Notes |
-|---|------|--------|-------|
-| 1 | `google-apps-script/Code.gs` | Replace with the hardened script from §2 | Keep `doGet` response exactly `{"ok":true,"service":"SURYA order log","columns":13}` and `doPost` success exactly `{ok:true,reference}`. Keep `LockService`, the 13 columns and the allow-listed `fulfillment` mode (pickup = zero postage). |
-| 2 | `src/types.ts` | Add optional `lines?: Array<{ slug: string; name: string; quantity: number }>` to `SheetOrderPayload` | Additive only; existing fields unchanged. |
-| 3 | `src/lib/sheet.ts` | In `buildSheetPayload()`, include `lines: order.lines.map(({slug,name,quantity}) => ({slug,name,quantity}))` | No other logic changes; `App.tsx` already carries `order.lines`. Legacy queued payloads without `lines` still work via the server fallback. |
-| 4 | `SECURITY.md` | This document | Owner performs §3 manually; nothing to code. |
-| 5 | `README.md` *(optional)* | Add one line linking to `SECURITY.md` in the Google Sheet setup section | No functional change. |
-
-**Keep stable:** the `Thank you for your order.` wording on the receipt, the `doGet`/`doPost`
-response shapes, all `VITE_*` variables, `package.json`, and the thirteen sheet columns.
-
-**Deployment order:** merge code → owner pastes `Code.gs` into Apps Script and creates a new
-deployment/version → owner completes §3 → rebuild/redeploy the static site with the updated
-`buildSheetPayload` → smoke-test one real delivery order and one self-pickup order, confirming
-exactly one row each in `Orders` and `Audit`. **A new Web App deployment/version is mandatory:**
-pasting new code without redeploying leaves the old script live at the same `/exec` URL, so new
-pickup payloads would be rejected or logged without the server-owned fulfillment rules.
-
-**Compatibility concern to watch:** the current frontend queues any `{ok:false}` response and
-retries it on future page loads. During a rate-limit flood, a genuine customer's order will be
-queued rather than rejected outright — the receipt is still shown, so the journey is intact, but
-the row appears only after the window resets. This is intentional and should be verified by QA.
